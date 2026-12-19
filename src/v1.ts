@@ -7,7 +7,11 @@ import {
   type ToolDefinition,
 } from "./langfuse.js";
 import { OpencodeClientService } from "./opencode.js";
-import { createLangfuseRuntime, decodePluginTags } from "./runtime.js";
+import {
+  createLangfuseRuntime,
+  decodePluginInputLimitBytes,
+  decodePluginTags,
+} from "./runtime.js";
 import {
   McpContentSchema,
   McpToolResultSchema,
@@ -336,7 +340,10 @@ const normalizeToolResult = (tool: string, output: unknown) => {
   return { title: tool, output: "", isError: false, unexpected: true };
 };
 
-const main = (tags: string[] | undefined) =>
+const main = (
+  tags: string[] | undefined,
+  inputLimitBytes: number | undefined,
+) =>
   Effect.gen(function* () {
     const opencode = yield* OpencodeClientService;
     const disableTracing = (error: { readonly message: string }) =>
@@ -344,9 +351,10 @@ const main = (tags: string[] | undefined) =>
         Effect.as(undefined),
       );
 
-    const langfuse = yield* createLangfuseRuntime({ tags }).pipe(
-      Effect.catchTag("MissingLangfuseCredentials", disableTracing),
-    );
+    const langfuse = yield* createLangfuseRuntime({
+      tags,
+      inputLimitBytes,
+    }).pipe(Effect.catchTag("MissingLangfuseCredentials", disableTracing));
 
     if (!langfuse) {
       return {};
@@ -532,6 +540,7 @@ const main = (tags: string[] | undefined) =>
 const LangfusePlugin: Plugin = async ({ client }, options) => {
   const clientLayer = Layer.succeed(OpencodeClientService, client);
   const tags = decodePluginTags(options);
+  const inputLimitBytes = decodePluginInputLimitBytes(options);
 
   if (options?.tags !== undefined && tags === undefined) {
     await Effect.runPromise(
@@ -542,7 +551,18 @@ const LangfusePlugin: Plugin = async ({ client }, options) => {
     );
   }
 
-  return Effect.runPromise(main(tags).pipe(Effect.provide(clientLayer)));
+  if (options?.inputLimitBytes !== undefined && inputLimitBytes === undefined) {
+    await Effect.runPromise(
+      log(
+        "warn",
+        `Ignoring invalid plugin option "inputLimitBytes"; expected a number`,
+      ).pipe(Effect.provide(clientLayer)),
+    );
+  }
+
+  return Effect.runPromise(
+    main(tags, inputLimitBytes).pipe(Effect.provide(clientLayer)),
+  );
 };
 
 export default LangfusePlugin;

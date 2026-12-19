@@ -91,6 +91,41 @@ export LANGFUSE_USER_ID="your-user-id"
 
 If both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are non-empty, the plugin uses environment variables instead of reading the config file, so config-file `tags` are ignored too. To set tags when using environment credentials, provide `tags` as a plugin option in the OpenCode config. There is no environment variable for tags.
 
+## Input Size Limit
+
+`inputLimitBytes` caps every `langfuse.observation.input` attribute, including turns, generations, tools, and events. The recommended cap is `16384` bytes (16 KiB). When a serialized input is larger than the limit, the plugin keeps a UTF-8 prefix, then appends `[...input truncated by opencode-observability-plugin: +N bytes cut]`, where `N` is the number of original bytes removed. The truncated value stays within the limit.
+
+Set `inputLimitBytes` to `0` to omit the input attribute. Omit the option, or set a negative value, to keep the previous unlimited behavior.
+
+The plugin option in the OpenCode config takes precedence over `LANGFUSE_INPUT_LIMIT_BYTES`. If the plugin option is omitted, the environment variable is used.
+
+```json
+{
+  "plugins": [
+    {
+      "package": "@langfuse/opencode-observability-plugin",
+      "options": {
+        "inputLimitBytes": 16384
+      }
+    }
+  ]
+}
+```
+
+For OpenCode 1:
+
+```json
+{
+  "plugin": [
+    ["@langfuse/opencode-observability-plugin", { "inputLimitBytes": 16384 }]
+  ]
+}
+```
+
+```bash
+export LANGFUSE_INPUT_LIMIT_BYTES="16384"
+```
+
 ## Contributing
 
 See the [contributing guide](./CONTRIBUTING.md).

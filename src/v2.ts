@@ -3,7 +3,11 @@ import type { SessionHooks } from "@opencode/plugin/promise/session";
 import { Effect, Schema } from "effect";
 
 import type { ToolDefinition } from "./langfuse.js";
-import { createLangfuseRuntime, decodePluginTags } from "./runtime.js";
+import {
+  createLangfuseRuntime,
+  decodePluginInputLimitBytes,
+  decodePluginTags,
+} from "./runtime.js";
 import { PLUGIN_VERSION } from "./version.js";
 
 const SpanContextSchema = Schema.Struct({
@@ -58,16 +62,27 @@ const LangfusePlugin = {
       }).pipe(Effect.as(undefined));
 
     const tags = decodePluginTags(ctx.options);
+    const inputLimitBytes = decodePluginInputLimitBytes(ctx.options);
     if (ctx.options.tags !== undefined && tags === undefined) {
       console.warn(
         `[Langfuse] Ignoring invalid plugin option "tags"; expected an array of non-empty strings`,
       );
     }
+    if (
+      ctx.options.inputLimitBytes !== undefined &&
+      inputLimitBytes === undefined
+    ) {
+      console.warn(
+        `[Langfuse] Ignoring invalid plugin option "inputLimitBytes"; expected a number`,
+      );
+    }
 
     const langfuse = await Effect.runPromise(
-      createLangfuseRuntime({ opencodeVersion: ctx.app.version, tags }).pipe(
-        Effect.catchTag("MissingLangfuseCredentials", disableTracing),
-      ),
+      createLangfuseRuntime({
+        opencodeVersion: ctx.app.version,
+        tags,
+        inputLimitBytes,
+      }).pipe(Effect.catchTag("MissingLangfuseCredentials", disableTracing)),
     );
     if (!langfuse) {
       return;

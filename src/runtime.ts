@@ -11,6 +11,7 @@ import {
   type SynchronizedRef as SynchronizedRefType,
 } from "effect";
 
+import { resolveInputLimitBytes } from "./input-limit.js";
 import { createLangfuseClient, type LangfuseClient } from "./langfuse.js";
 
 const TagsArraySchema = Schema.Array(Schema.NonEmptyString);
@@ -31,11 +32,20 @@ const PluginOptionsSchema = Schema.Struct({
   tags: Schema.optional(TagsArraySchema),
 });
 
+const PluginInputLimitSchema = Schema.Struct({
+  inputLimitBytes: Schema.optional(Schema.Number),
+});
+
 // Decodes the optional `tags` plugin option. Unknown or malformed values are
 // dropped so a bad option never disables tracing for the rest of the config.
 export const decodePluginTags = (options: unknown) => {
   const decoded = Schema.decodeUnknownOption(PluginOptionsSchema)(options);
   return Option.isSome(decoded) ? decoded.value.tags?.slice() : undefined;
+};
+
+export const decodePluginInputLimitBytes = (options: unknown) => {
+  const decoded = Schema.decodeUnknownOption(PluginInputLimitSchema)(options);
+  return Option.isSome(decoded) ? decoded.value.inputLimitBytes : undefined;
 };
 
 class MissingLangfuseCredentials extends Data.TaggedError(
@@ -130,6 +140,7 @@ declare global {
 export const createLangfuseRuntime = (input: {
   opencodeVersion?: string;
   tags?: string[];
+  inputLimitBytes?: number;
 }) =>
   Effect.gen(function* () {
     const credentials = yield* loadLangfuseCredentials;
@@ -151,6 +162,10 @@ export const createLangfuseRuntime = (input: {
       // variables override it for the other settings.
       tags: input.tags ?? credentials.tags?.slice(),
       opencodeVersion: input.opencodeVersion,
+      inputLimitBytes: resolveInputLimitBytes({
+        option: input.inputLimitBytes,
+        env: process.env.LANGFUSE_INPUT_LIMIT_BYTES,
+      }),
     } satisfies Parameters<typeof createLangfuseClient>[0];
     const cacheKey = JSON.stringify(clientInput);
     const sharedClientState =

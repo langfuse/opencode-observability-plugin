@@ -13,6 +13,7 @@ import {
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 import { Context as EffectContext, Effect } from "effect";
 
+import { limitObservationInput } from "./input-limit.js";
 import { PLUGIN_VERSION } from "./version.js";
 
 // Parent spans stay local to the plugin, even when the host has its own provider.
@@ -35,6 +36,7 @@ export class LangfuseClient {
   readonly baseUrl: string;
   readonly forceFlush: Effect.Effect<void, unknown>;
   private readonly traceState: LangfuseTraceState;
+  private readonly inputLimitBytes: number | undefined;
   private readonly assistantParents = new Map<
     string,
     { sessionID: string; parentID: string }
@@ -44,10 +46,23 @@ export class LangfuseClient {
     baseUrl: string;
     traceState: LangfuseTraceState;
     forceFlush: Effect.Effect<void, unknown>;
+    inputLimitBytes?: number;
   }) {
     this.baseUrl = input.baseUrl;
     this.traceState = input.traceState;
     this.forceFlush = input.forceFlush;
+    this.inputLimitBytes = input.inputLimitBytes;
+  }
+
+  private observationInputAttributes(value: unknown) {
+    const serialized = JSON.stringify(value);
+    if (serialized === undefined) {
+      return {};
+    }
+    const limited = limitObservationInput(serialized, this.inputLimitBytes);
+    return limited === undefined
+      ? {}
+      : { "langfuse.observation.input": limited };
   }
 
   clearTraceState() {
@@ -317,7 +332,7 @@ export class LangfuseClient {
             "session.id": input.sessionID,
             ...(input.input === undefined
               ? {}
-              : { "langfuse.observation.input": JSON.stringify(input.input) }),
+              : this.observationInputAttributes(input.input)),
             ...(input.output === undefined
               ? {}
               : {
@@ -529,9 +544,7 @@ export class LangfuseClient {
             "session.id": input.sessionID,
             "langfuse.observation.model.name": input.model.id,
             ...(generationInput
-              ? {
-                  "langfuse.observation.input": JSON.stringify(generationInput),
-                }
+              ? this.observationInputAttributes(generationInput)
               : {}),
             "langfuse.observation.metadata": JSON.stringify({
               agent: input.agent,
@@ -664,7 +677,7 @@ export class LangfuseClient {
             "langfuse.observation.type": "agent",
             "langfuse.internal.is_app_root": !parentSpan,
             "session.id": input.sessionID,
-            "langfuse.observation.input": JSON.stringify([formattedMessage]),
+            ...this.observationInputAttributes([formattedMessage]),
             "langfuse.observation.metadata": JSON.stringify({
               messageID: input.messageID,
               agent: input.agent,
@@ -706,7 +719,7 @@ export class LangfuseClient {
             attributes: {
               "langfuse.observation.type": "event",
               "session.id": input.sessionID,
-              "langfuse.observation.input": JSON.stringify([formattedMessage]),
+              ...this.observationInputAttributes([formattedMessage]),
               "langfuse.observation.metadata": JSON.stringify({
                 messageID: input.messageID,
                 agent: input.agent,
@@ -891,9 +904,7 @@ export class LangfuseClient {
             "session.id": input.sessionID,
             "langfuse.observation.model.name": input.modelID,
             ...(generationInput
-              ? {
-                  "langfuse.observation.input": JSON.stringify(generationInput),
-                }
+              ? this.observationInputAttributes(generationInput)
               : {}),
             "langfuse.observation.output": JSON.stringify(output),
             "langfuse.observation.usage_details": JSON.stringify({
@@ -1095,7 +1106,7 @@ export class LangfuseClient {
             attributes: {
               "langfuse.observation.type": "tool",
               "session.id": input.sessionID,
-              "langfuse.observation.input": JSON.stringify(input.args),
+              ...this.observationInputAttributes(input.args),
               "langfuse.observation.metadata": JSON.stringify({
                 callID: input.callID,
                 tool: input.tool,
@@ -1266,9 +1277,7 @@ export class LangfuseClient {
             "langfuse.observation.type": "generation",
             "session.id": sessionID,
             ...(generationInput
-              ? {
-                  "langfuse.observation.input": JSON.stringify(generationInput),
-                }
+              ? this.observationInputAttributes(generationInput)
               : {}),
           },
         },
@@ -2050,6 +2059,7 @@ export const createLangfuseClient = (input: {
   serviceName?: string;
   tags?: string[];
   opencodeVersion?: string;
+  inputLimitBytes?: number;
 }) =>
   Effect.sync(() => {
     const tracerName = "opencode-langfuse-plugin";
@@ -2114,5 +2124,6 @@ export const createLangfuseClient = (input: {
       baseUrl: input.baseUrl,
       traceState,
       forceFlush: Effect.tryPromise(() => processor.forceFlush()),
+      inputLimitBytes: input.inputLimitBytes,
     });
   });

@@ -1038,7 +1038,14 @@ describe("built plugin", { concurrent: false }, () => {
         sessionID,
         timestamp: started + 300,
         attempt: 2,
-        error: { message: "temporary failure", isRetryable: true },
+        error: {
+          message: "temporary failure",
+          isRetryable: true,
+          statusCode: 529,
+          responseHeaders: { "set-cookie": "session=secret-cookie" },
+          responseBody: '{"error":"overloaded","account":"secret-account"}',
+          metadata: { url: "https://provider.example/v1?key=secret-key" },
+        },
       },
     });
     await completeGeneration({
@@ -1163,6 +1170,11 @@ describe("built plugin", { concurrent: false }, () => {
     );
 
     const retry = getSpan(spans, "opencode.generation.retry");
+    expect(getJsonAttribute(retry, "langfuse.observation.output")).toEqual({
+      message: "temporary failure",
+      isRetryable: true,
+      statusCode: 529,
+    });
     expect(getJsonAttribute(retry, "langfuse.observation.metadata")).toEqual({
       attempt: 2,
     });
@@ -2892,6 +2904,45 @@ describe("built plugin", { concurrent: false }, () => {
     expect(generation.events).toEqual(
       expect.arrayContaining([expect.objectContaining({ name: "exception" })]),
     );
+  });
+
+  test("exports a provider API error without its response headers and body", async () => {
+    const sessionID = "api-error-session";
+    const started = startedAt;
+
+    await sendUserMessage({
+      sessionID,
+      messageID: "api-error-user",
+      text: "Trigger a provider error",
+      started,
+    });
+    await emitEvent({
+      type: "session.error",
+      properties: {
+        sessionID,
+        error: {
+          name: "APIError",
+          data: {
+            message: "Unauthorized",
+            statusCode: 401,
+            isRetryable: false,
+            responseHeaders: { "set-cookie": "session=secret-cookie" },
+            responseBody: '{"error":"bad key","account":"secret-account"}',
+          },
+        },
+      },
+    });
+
+    const { spans } = await flushSession(sessionID);
+    const turn = getSpan(spans, "opencode.turn");
+
+    expect(getJsonAttribute(turn, "langfuse.observation.output")).toEqual({
+      error: {
+        name: "APIError",
+        data: { message: "Unauthorized", statusCode: 401, isRetryable: false },
+      },
+    });
+    expect(JSON.stringify(spans)).not.toContain("secret-");
   });
 
   test("suppresses generation completion after a session abort", async () => {

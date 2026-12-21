@@ -190,7 +190,12 @@ const eventHook = (event: OpencodeEvent) =>
         sessionID: event.properties.sessionID,
         name: "opencode.generation.retry",
         timestamp: event.properties.timestamp,
-        output: event.properties.error,
+        // Without the provider's response headers and body.
+        output: {
+          message: event.properties.error.message,
+          isRetryable: event.properties.error.isRetryable,
+          statusCode: event.properties.error.statusCode,
+        },
         metadata: {
           attempt: event.properties.attempt,
         },

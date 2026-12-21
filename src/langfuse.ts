@@ -1037,7 +1037,7 @@ export class LangfuseClient {
     if (input.error) {
       turn.span.setAttribute(
         "langfuse.observation.output",
-        JSON.stringify({ error: input.error }),
+        JSON.stringify({ error: this.getExportedSessionError(input.error) }),
       );
 
       if (input.error.name !== "MessageAbortedError") {
@@ -1650,6 +1650,38 @@ export class LangfuseClient {
     if (messageID != null) {
       this.traceState.toolMessageIdsByCallId.set(input.callID, messageID);
     }
+  }
+
+  // API errors carry the provider's response headers and body. Those can hold
+  // account identifiers or credentials echoed by a proxy, so only the fields
+  // that describe the failure are exported.
+  private getExportedSessionError(error: SessionErrorInfo) {
+    const data =
+      "data" in error && typeof error.data === "object"
+        ? error.data
+        : undefined;
+
+    return {
+      name: error.name,
+      ...("message" in error && typeof error.message === "string"
+        ? { message: error.message }
+        : {}),
+      ...(data
+        ? {
+            data: {
+              ...("message" in data && typeof data.message === "string"
+                ? { message: data.message }
+                : {}),
+              ...("statusCode" in data && typeof data.statusCode === "number"
+                ? { statusCode: data.statusCode }
+                : {}),
+              ...("isRetryable" in data && typeof data.isRetryable === "boolean"
+                ? { isRetryable: data.isRetryable }
+                : {}),
+            },
+          }
+        : {}),
+    };
   }
 
   private getSessionErrorMessage(error: SessionErrorInfo) {

@@ -839,9 +839,14 @@ export class LangfuseClient {
           reasoning: input.tokens.reasoning,
           cache_read: input.tokens.cache.read,
           cache_write: input.tokens.cache.write,
+          // OpenCode's input count excludes cached tokens.
           total:
             input.tokens.total ??
-            input.tokens.input + input.tokens.output + input.tokens.reasoning,
+            input.tokens.input +
+              input.tokens.output +
+              input.tokens.reasoning +
+              input.tokens.cache.read +
+              input.tokens.cache.write,
         }),
       );
       step.span.setAttributes(getCostAttributes(input.cost));
@@ -902,11 +907,14 @@ export class LangfuseClient {
               reasoning: input.tokens.reasoning,
               cache_read: input.tokens.cache.read,
               cache_write: input.tokens.cache.write,
+              // OpenCode's input count excludes cached tokens.
               total:
                 input.tokens.total ??
                 input.tokens.input +
                   input.tokens.output +
-                  input.tokens.reasoning,
+                  input.tokens.reasoning +
+                  input.tokens.cache.read +
+                  input.tokens.cache.write,
             }),
             ...getCostAttributes(input.cost),
             "langfuse.observation.metadata": JSON.stringify({

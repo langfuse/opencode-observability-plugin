@@ -1091,7 +1091,7 @@ test("omits V2 cost_details when OpenCode reports zero cost", async () => {
     reasoning: 2,
     cache_read: 3,
     cache_write: 1,
-    total: 17,
+    total: 21,
   });
   expect(
     generations[0].attributes.map((attribute) => attribute.key),

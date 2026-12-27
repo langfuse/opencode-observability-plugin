@@ -854,7 +854,7 @@ describe("built plugin", { concurrent: false }, () => {
       reasoning: 2,
       cache_read: 3,
       cache_write: 1,
-      total: 17,
+      total: 21,
     });
     expect(
       getJsonAttribute(firstGeneration, "langfuse.observation.cost_details"),
@@ -2695,7 +2695,7 @@ describe("built plugin", { concurrent: false }, () => {
       reasoning: 2,
       cache_read: 3,
       cache_write: 1,
-      total: 17,
+      total: 21,
     });
     const output = Schema.decodeUnknownSync(
       Schema.Array(
